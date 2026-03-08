@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Roxxon Mail V10 Ultra Pro Max Final with Search</title>
+<meta charset="UTF-8">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:Arial,sans-serif;background:#f1f3f4;}
+header{height:60px;background:#d93025;color:white;display:flex;align-items:center;justify-content:space-between;padding:0 20px;box-shadow:0 1px 3px rgba(0,0,0,0.1);}
+header h1{font-size:22px;}
+header input{width:300px;padding:6px 10px;border-radius:4px;border:none;}
+header button{background:white;color:#d93025;padding:6px 14px;border:none;border-radius:4px;font-weight:bold;margin-left:10px;}
+.container{display:flex;height:calc(100vh - 60px);}
+.sidebar{width:220px;background:white;border-right:1px solid #ccc;padding:10px;display:flex;flex-direction:column;}
+.sidebar button{width:100%;padding:10px;margin:6px 0;text-align:left;border:none;border-radius:4px;background:#f1f3f4;font-weight:bold;display:flex;justify-content:space-between;align-items:center;}
+.sidebar button.active{background:#d93025;color:white;}
+.badge{background:#d93025;color:white;border-radius:50%;padding:2px 6px;font-size:12px;}
+.content{flex:1;padding:20px;overflow-y:auto;position:relative;}
+.email{background:white;padding:12px;margin-bottom:8px;border-radius:6px;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,0.1);}
+.email.unread{font-weight:bold;}
+.email.read{color:#555;}
+.email:hover{background:#f5f5f5;}
+#composeBox{background:white;padding:20px;border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,0.15);margin-bottom:15px;}
+#composeBox input,#composeBox textarea{width:100%;padding:10px;margin-bottom:10px;border:1px solid #ccc;border-radius:4px;}
+#composeBox button{padding:8px 16px;background:#d93025;color:white;border:none;border-radius:4px;font-weight:bold;}
+#conversationView{position:absolute;top:0;left:0;width:100%;height:100%;background:white;overflow-y:auto;padding:20px;display:none;z-index:10;box-shadow:0 0 10px rgba(0,0,0,0.2);}
+#conversationView h2{margin-bottom:15px;}
+.message{border-bottom:1px solid #eee;padding:10px 0;}
+.message:last-child{border-bottom:none;}
+.msg-header{font-size:12px;color:#777;margin-bottom:5px;display:flex;justify-content:space-between;}
+a{color:#1a73e8;text-decoration:none;}
+a:hover{text-decoration:underline;}
+.attachment{display:inline-block;margin-left:5px;color:#555;font-size:14px;}
+.thread{border-left:3px solid #d93025;padding-left:10px;margin-bottom:10px;border-radius:4px;background:#fafafa;}
+.thread:hover{background:#f1f1f1;}
+.inline-image{max-width:150px;max-height:100px;display:block;margin:5px 0;border:1px solid #ccc;border-radius:4px;}
+</style>
+</head>
+<body>
+
+<header>
+<h1>⚡ Roxxon Mail V10 Ultra Pro Max Final</h1>
+<input id="searchInput" placeholder="Search emails...">
+<button onclick="searchEmails()">Search</button>
+<button id="loginBtn">Sign in with Google</button>
+</header>
+
+<div class="container">
+<div class="sidebar">
+<button onclick="switchLabel('INBOX')" id="btnInbox">📥 Inbox <span id="badgeInbox" class="badge">0</span></button>
+<button onclick="switchLabel('UNREAD')" id="btnUnread">✉️ Unread <span id="badgeUnread" class="badge">0</span></button>
+<button onclick="switchLabel('SENT')" id="btnSent">📤 Sent</button>
+<button onclick="switchLabel('DRAFT')" id="btnDrafts">📝 Drafts</button>
+<button onclick="switchLabel('SPAM')" id="btnSpam">🗑️ Junk</button>
+<button onclick="switchLabel('TRASH')" id="btnTrash">🗑 Trash</button>
+<button onclick="compose()">✏️ Compose</button>
+</div>
+<div class="content">
+<div id="emailList"></div>
+<div id="composeBox" class="hidden">
+<input id="to" placeholder="To">
+<input id="subject" placeholder="Subject">
+<textarea id="message" placeholder="Write your email here..."></textarea>
+<button onclick="sendMail()">Send</button>
+</div>
+<div id="conversationView">
+<button onclick="closeConversation()" style="margin-bottom:15px;">← Back</button>
+<h2 id="convSubject"></h2>
+<div id="convMessages"></div>
+</div>
+</div>
+</div>
+
+<script>
+let accessToken="",currentLabel='INBOX';
+
+document.getElementById("loginBtn").onclick=()=>{
+google.accounts.oauth2.initTokenClient({
+client_id:"YOUR_GOOGLE_CLIENT_ID",
+scope:"https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.modify",
+callback:t=>{accessToken=t.access_token;switchLabel(currentLabel);updateBadges();}
+}).requestAccessToken()
+}
+
+function switchLabel(label){currentLabel=label;highlightSidebar(label);if(label==='UNREAD'){loadEmails(true)}else{loadEmails(false,label)};document.getElementById("composeBox").classList.add("hidden");closeConversation()}
+
+function highlightSidebar(label){['btnInbox','btnUnread','btnSent','btnDrafts','btnSpam','btnTrash'].forEach(b=>document.getElementById(b).classList.remove("active"));switch(label){case'INBOX':document.getElementById('btnInbox').classList.add('active');break;case'UNREAD':document.getElementById('btnUnread').classList.add('active');break;case'SENT':document.getElementById('btnSent').classList.add('active');break;case'DRAFT':document.getElementById('btnDrafts').classList.add('active');break;case'SPAM':document.getElementById('btnSpam').classList.add('active');break;case'TRASH':document.getElementById('btnTrash').classList.add('active');break;}}
+
+function loadEmails(unread=false,label='INBOX',query=''){
+let url=`https://gmail.googleapis.com/gmail/v1/users/me/messages?labelIds=${label}&maxResults=25`; if(unread) url+='&q=is:unread'; if(query) url+=`&q=${encodeURIComponent(query)}`;
+fetch(url,{headers:{Authorization:"Bearer "+accessToken}}).then(r=>r.json()).then(d=>{
+const list=document.getElementById("emailList");list.innerHTML="";if(!d.messages){list.innerText="No emails.";return;}
+d.messages.forEach(m=>{fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${m.id}?format=full`,{headers:{Authorization:"Bearer "+accessToken}}).then(r=>r.json()).then(msg=>{
+const subject=msg.payload.headers.find(h=>h.name==="Subject")?.value||"(No Subject)";
+const from=msg.payload.headers.find(h=>h.name==="From")?.value||"Unknown";
+const to=msg.payload.headers.find(h=>h.name==="To")?.value||"Unknown";
+const date=new Date(msg.payload.headers.find(h=>h.name==="Date")?.value).toLocaleString();
+const snippet=msg.snippet;
+let attachments='';
+let images='';
+if(msg.payload.parts){msg.payload.parts.forEach(p=>{if(p.filename) attachments+=` 📎 ${p.filename}`; if(p.mimeType && p.mimeType.startsWith('image/')) images+=`<img class='inline-image' src='data:${p.mimeType};base64,${p.body.data}' />`});}
+const div=document.createElement("div");div.className="email unread";div.innerHTML=`<div class="msg-header">${label==='SENT'?'To: '+to:'From: '+from} - ${date}</div>${subject}${attachments} - ${snippet}`;
+div.onclick=()=>openConversation(msg);list.appendChild(div);})})
+updateBadges()})
+}
+
+function searchEmails(){const query=document.getElementById('searchInput').value;loadEmails(false,currentLabel,query)}
+
+function updateBadges(){if(!accessToken)return;fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?labelIds=INBOX&maxResults=1&q=is:unread`,{headers:{Authorization:"Bearer "+accessToken}}).then(r=>r.json()).then(d=>{document.getElementById("badgeInbox").innerText=d.resultSizeEstimate||0;document.getElementById("badgeUnread").innerText=d.resultSizeEstimate||0})}
+
+function compose(){document.getElementById("composeBox").classList.remove("hidden");document.getElementById("emailList").innerHTML="";closeConversation()}
+
+function sendMail(){const to=document.getElementById("to").value;const subject=document.getElementById("subject").value;const message=document.getElementById("message").value;if(!to){alert("Enter a recipient");return;}const email=`To: ${to}\r\nSubject: ${subject}\r\n\r\n${message}`;const base64Email=btoa(email).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send",{method:"POST",headers:{"Authorization":"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify({raw:base64Email})}).then(res=>{if(res.ok){alert("Email sent!");document.getElementById("composeBox").classList.add("hidden");loadEmails()}else{alert("Failed to send email")}})}
+
+function openConversation(msg){document.getElementById("conversationView").style.display="block";document.getElementById("convSubject").innerText=msg.payload.headers.find(h=>h.name==="Subject")?.value||"(No Subject)";
+const convDiv=document.getElementById("convMessages");convDiv.innerHTML="";
+const parts=msg.payload.parts||[{body:{data:msg.raw}}];
+parts.forEach(p=>{let body=p.body.data;if(body){let decoded=atob(body.replace(/-/g,'+').replace(/_/g,'/'));decoded=decoded.replace(/\n/g,"<br>");decoded=decoded.replace(/(https?:\/\/[^\s]+)/g,'<a href="$1" target="_blank">$1</a>');
+let images='';
+if(p.mimeType && p.mimeType.startsWith('image/')) images=`<img class='inline-image' src='data:${p.mimeType};base64,${p.body.data}' />`;
+const mdiv=document.createElement("div");mdiv.className="message thread";mdiv.innerHTML=`<div class="msg-header">From: ${msg.payload.headers.find(h=>h.name==="From")?.value} - ${new Date(msg.payload.headers.find(h=>h.name==="Date")?.value).toLocaleString()}</div>${decoded}${images}`;convDiv.appendChild(mdiv);}})
+}
+
+function closeConversation(){document.getElementById("conversationView").style.display="none"}
+</script>
+
+</body>
+</html>
